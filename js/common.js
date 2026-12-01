@@ -449,7 +449,7 @@ if (e.ctrlKey && e.shiftKey && e.key.toUpperCase() === 'M') {
     const supportedTools = new Set(['split', 'delete', 'compress']);
 
     function isSupportedDropTool() {
-        return supportedTools.has(window.activeTool || 'split');
+        return !document.body.classList.contains('pte-editing') && supportedTools.has(window.activeTool || 'split');
     }
 
     function dragHasFiles(event) {

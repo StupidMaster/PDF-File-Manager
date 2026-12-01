@@ -3292,7 +3292,8 @@ body {
 }
 
 /* Controls (left) — scrollable internally */
-.stamp-controls-panel {
+.stamp-controls-panel,
+.pdf-text-editor .pte-body > .pte-pages {
   flex: 0 0 320px;
   max-width: 320px;
   min-height: 0; /* allows flex child to shrink below content size */
@@ -3651,7 +3652,8 @@ body {
   color: #ef4444;
 }
 
-.stamp-preview-toolbar {
+.stamp-preview-toolbar,
+.pdf-text-editor .pte-workspace > .pte-nav {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -3710,7 +3712,8 @@ body {
 }
 
 /* ── Preview canvas scroll area ─────────────────────────────────── */
-.stamp-preview-scroll {
+.stamp-preview-scroll,
+.pdf-text-editor .pte-workspace > .pte-view {
   flex: 1 1 0; /* fills all space below the toolbar */
   overflow: auto;
   background: #6b7280;
@@ -3806,7 +3809,8 @@ body {
   cursor: crosshair;
 }
 
-.stamp-preview-empty {
+.stamp-preview-empty,
+.pdf-text-editor .pte-view > .pte-empty {
   position: absolute;
   inset: 0;
   display: flex;

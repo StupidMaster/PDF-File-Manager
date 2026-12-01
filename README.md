@@ -10,6 +10,7 @@ PDF Manager Pro is a powerful, client-side PDF manipulation tool that runs entir
 |---------|-------------|
 | **Split PDF** | Split PDFs at custom points or after every N pages |
 | **Merge PDFs** | Combine multiple PDFs with drag-and-drop reordering |
+| **Annotate PDF / Add Text** | Add text, signatures, drawings, shapes, highlights, images, stamps, clickable links, and PDF notes |
 | **Stamp PDF** | Add text stamps, official seals, received/released stamps, and stamp-only print layouts |
 | **Page Operations** | Rotate, duplicate, delete individual pages |
 | **Preview** | Zoom, navigate, and preview pages before processing |
@@ -65,6 +66,17 @@ npx http-server
 3. Drag pages to reorder them
 4. Click **+** between pages to insert blank pages or more PDFs
 5. Click **Merge** to combine
+
+### Annotate PDF / Add Text
+
+1. Select **Add Text** and open or drop a PDF into the workspace.
+2. Select a tool; its relevant options appear beneath the toolbar.
+3. Create signatures by typing, drawing, or uploading a PNG/JPG. Uploaded signatures are centered in the preview and support background cleanup.
+4. Use **↑ / ↓** to zoom in/out by 20%, or use the Zoom menu. Shortcuts do not override typing or dialogs.
+5. Download the annotated PDF. Visual annotations are flattened; links stay clickable and notes are PDF comments. Original PDF content is preserved.
+6. Switching modes with unsaved edits uses the application's confirmation modal.
+
+This module runs entirely in the browser and works on GitHub Pages. It does not require PHP, SOMS authentication, or the local printer helper.
 
 ### Stamp PDF
 
