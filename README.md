@@ -92,6 +92,12 @@ This module runs entirely in the browser and works on GitHub Pages. It does not 
 6. Drag the stamp to position it, then customize color, opacity, size, and page range.
 7. Click **Download** or **Print**
 
+### Ordered stamp-only print list
+
+Open **Print Stamp Only** and use **Add group** to build a list matching the order your sheets will feed. Each group has its own paper size, portrait/landscape orientation, quantity, and stamp placement. Select a group to edit it, use the existing paper presets, or drag its stamp in the preview. Reorder groups with the drag handle or the up/down buttons; sheet ranges update automatically.
+
+**Download list PDF** creates one PDF with each group's pages repeated in list order. **Print** prepares the same PDF and closes the modal. Print one copy of the complete list at actual size: quantities are already included. Direct printing detects the Windows printer through the local helper and submits each group in list order with its own paper size. Landscape content is rotated onto a portrait feed sheet for short-edge-first loading; downloaded PDFs retain the landscape preview. A direct-print failure stays visible instead of silently opening browser printing. Paper feeding and acceptance of mixed sizes still depend on printer settings.
+
 ## 🎯 Keyboard Shortcuts
 
 | Shortcut | Action |

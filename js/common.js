@@ -270,6 +270,9 @@ document.addEventListener('keydown', function(e) {
         } else if (notifOpen) {
             e.preventDefault();
             closeNotification();
+        } else if (document.getElementById('printStampOnlyModal')) {
+            e.preventDefault();
+            document.getElementById('printStampOnlyModal').remove();
         } else {
             const toolTabs = document.getElementById('toolTabs');
             if (toolTabs && toolTabs.classList.contains('show')) {

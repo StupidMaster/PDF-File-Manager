@@ -2201,6 +2201,7 @@
         saveStampSettings();
         if (stampOnlyMode) renderStampOnlyPreview();
         else if (stampPdfDoc) renderStampPreviewPage();
+        if (document.getElementById('printStampOnlyModal')) { capturePsoGroup(); renderPsoGroups(); renderPsoPreview(); updateFeedGuide(orientation); }
         showToast(`${PAGE_SIZES[key].label} · bottom-center stamp`, 'success');
     };
 
@@ -2513,6 +2514,140 @@
         }
     }
 
+
+    // Stamp-only groups are kept for this session; each owns its stamp settings.
+    let psoGroups = [], psoSelected = 0;
+    function capturePsoGroup() {
+        const modal = document.getElementById('printStampOnlyModal'), group = psoGroups[psoSelected];
+        if (!modal || !group) return;
+        group.paper = modal.querySelector('#psoPageSize').value;
+        group.orientation = modal.querySelector('input[name="psoOrient"]:checked').value;
+        group.quantity = Number(modal.querySelector('#psoCopies').value);
+        if (stampMode === 'formatted') readFmtSettings();
+        else if (stampMode === 'seal') readSealSettings();
+        else if (stampMode === 'received') readRecvSettings();
+        else readStampSettings();
+        group.mode = stampMode;
+        group.state = cloneStampState();
+    }
+    function renderPsoGroups() {
+        const list = document.getElementById('psoGroups');
+        if (!list) return;
+        let first = 1;
+        list.innerHTML = psoGroups.map((group, index) => {
+            const quantity = Number.isInteger(group.quantity) && group.quantity > 0 ? group.quantity : 0;
+            const range = quantity ? `Sheets ${first}–${first + quantity - 1}` : 'Set quantity'; first += quantity;
+            const label = group.paper === 'Letter' ? '8.5 × 11' : group.paper === 'Long' ? '8.5 × 13' : group.paper;
+            return `<div class="pso-group ${index === psoSelected ? 'active' : ''}" data-pso-row="${index}">
+                <span draggable="true" class="pso-grip" title="Drag to reorder" aria-label="Drag group ${index + 1}">⋮⋮</span>
+                <button type="button" data-pso-select="${index}" aria-pressed="${index === psoSelected}"><strong>Group ${index + 1} · ${label} · ${group.orientation}</strong><small>${range} · ${quantity} sheet${quantity === 1 ? '' : 's'}</small></button>
+                <button type="button" data-pso-move="-1" data-index="${index}" aria-label="Move group ${index + 1} up" ${index === 0 ? 'disabled' : ''}>↑</button>
+                <button type="button" data-pso-move="1" data-index="${index}" aria-label="Move group ${index + 1} down" ${index === psoGroups.length - 1 ? 'disabled' : ''}>↓</button>
+                <button type="button" data-pso-remove="${index}" aria-label="Remove group ${index + 1}" ${psoGroups.length === 1 ? 'disabled' : ''}>×</button>
+            </div>`;
+        }).join('');
+        document.getElementById('psoTotal').textContent = `${psoGroups.length} groups · ${first - 1} sheets · print in this order`;
+        document.getElementById('psoEditing').textContent = `Group ${psoSelected + 1} — paper and stamp placement`;
+        document.querySelectorAll('[data-pso-paper]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.psoPaper === psoGroups[psoSelected].paper && button.dataset.psoOrientation === psoGroups[psoSelected].orientation)));
+        list.querySelectorAll('[data-pso-select]').forEach(button => button.onclick = () => {
+            capturePsoGroup(); selectPsoGroup(Number(button.dataset.psoSelect));
+        });
+        list.querySelectorAll('[data-pso-move]').forEach(button => button.onclick = () => movePsoGroup(Number(button.dataset.index), Number(button.dataset.index) + Number(button.dataset.psoMove)));
+        list.querySelectorAll('[data-pso-remove]').forEach(button => button.onclick = () => {
+            capturePsoGroup(); const active = psoGroups[psoSelected]; psoGroups.splice(Number(button.dataset.psoRemove), 1);
+            selectPsoGroup(Math.max(0, psoGroups.indexOf(active)));
+        });
+        list.querySelectorAll('[data-pso-row]').forEach(row => {
+            row.ondragstart = event => { event.dataTransfer.setData('application/x-stamp-group', row.dataset.psoRow); event.dataTransfer.effectAllowed = 'move'; };
+            row.ondragover = event => { if ([...event.dataTransfer.types].includes('application/x-stamp-group')) { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; } };
+            row.ondrop = event => {
+                const value = event.dataTransfer.getData('application/x-stamp-group'); if (value === '') return;
+                event.preventDefault(); event.stopPropagation(); movePsoGroup(Number(value), Number(row.dataset.psoRow));
+            };
+        });
+    }
+    function movePsoGroup(from, to) {
+        if (from < 0 || to < 0 || from >= psoGroups.length || to >= psoGroups.length) return;
+        capturePsoGroup(); const active = psoGroups[psoSelected];
+        psoGroups.splice(to, 0, psoGroups.splice(from, 1)[0]);
+        psoSelected = psoGroups.indexOf(active); renderPsoGroups();
+    }
+    function selectPsoGroup(index) {
+        psoSelected = index; const group = psoGroups[index];
+        const modal = document.getElementById('printStampOnlyModal'); if (!modal || !group) return;
+        stampOnlyLastSize = group.paper;
+        modal.querySelector('#psoPageSize').value = group.paper;
+        modal.querySelector(`input[name="psoOrient"][value="${group.orientation}"]`).checked = true;
+        modal.querySelector('#psoCopies').value = group.quantity;
+        document.getElementById('stampOnlyOrient').value = group.orientation;
+        applyStampState(group.state); window.switchStampMode(group.mode, true); loadSettingsIntoUI(null);
+        updateFeedGuide(group.orientation); renderStampOnlyPreview(); renderPsoPreview(); renderPsoGroups();
+    }
+    function setupPsoGroups(modal) {
+        if (!psoGroups.length) {
+            psoGroups.push({ paper: stampOnlyLastSize, orientation: document.getElementById('stampOnlyOrient')?.value || 'portrait', quantity: 1, mode: stampMode, state: cloneStampState() });
+        } else {
+            // Main-canvas edits made since closing the dialog belong to its selected group.
+            Object.assign(psoGroups[psoSelected], { paper: stampOnlyLastSize, orientation: document.getElementById('stampOnlyOrient')?.value || 'portrait', mode: stampMode, state: cloneStampState() });
+        }
+        modal.querySelector('#psoAddGroup').onclick = () => {
+            capturePsoGroup(); psoGroups.push(deepClone(psoGroups[psoSelected])); selectPsoGroup(psoGroups.length - 1);
+        };
+        for (const input of modal.querySelectorAll('#psoPageSize,input[name="psoOrient"],#psoCopies')) input.addEventListener('change', () => { capturePsoGroup(); renderPsoGroups(); });
+        modal.querySelector('#psoCopies').addEventListener('input', () => { capturePsoGroup(); renderPsoGroups(); });
+        const canvas = modal.querySelector('#psoOverlayCanvas');
+        let dragging = false;
+        const place = event => {
+            const rect = canvas.getBoundingClientRect();
+            const x = Math.max(5, Math.min(95, (event.clientX - rect.left) / rect.width * 100));
+            const y = Math.max(5, Math.min(95, (event.clientY - rect.top) / rect.height * 100));
+            setStampPosition(Number(x.toFixed(2)), Number(y.toFixed(2)), stampMode);
+            capturePsoGroup();
+        };
+        canvas.style.touchAction = 'none'; canvas.style.cursor = 'move';
+        canvas.onpointerdown = event => { if (event.button !== 0) return; dragging = true; canvas.setPointerCapture(event.pointerId); place(event); };
+        canvas.onpointermove = event => { if (dragging) place(event); };
+        canvas.onpointerup = canvas.onpointercancel = () => { dragging = false; };
+        selectPsoGroup(psoSelected);
+        modal.querySelector('#psoDetectPrinter').onclick = () => detectPsoPrinter(modal).catch(() => {});
+        detectPsoPrinter(modal).catch(() => {});
+    }
+    async function buildPsoOrderedPdf(modal) {
+        capturePsoGroup();
+        const groups = deepClone(psoGroups);
+        if (!groups.length || groups.some(group => !Number.isInteger(group.quantity) || group.quantity < 1 || group.quantity > 99)) throw new Error('Set a whole-number quantity from 1 to 99 for every group.');
+        const total = groups.reduce((sum, group) => sum + group.quantity, 0);
+        if (total > 500) throw new Error('Use up to 500 sheets per print list.');
+        const pages = [], printGroups = [], now = new Date();
+        for (const group of groups) {
+            let {w: ptW, h: ptH} = PAGE_SIZES[group.paper];
+            if (group.orientation === 'landscape') [ptW, ptH] = [ptH, ptW];
+            const canvas = document.createElement('canvas'); canvas.width = Math.round(ptW * 2); canvas.height = Math.round(ptH * 2);
+            const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            drawStampOverlayForState(ctx, canvas.width, canvas.height, group.mode, group.state, now);
+            const page = {dataUrl: canvas.toDataURL('image/jpeg', .95), canvasW: canvas.width, canvasH: canvas.height, ptW, ptH};
+            for (let copy = 0; copy < group.quantity; copy++) pages.push(page);
+            // Rear-feed printers take the short edge first. Bake the landscape
+            // rotation into a portrait feed sheet instead of asking Sumatra to
+            // interpret a landscape page against a portrait printer default.
+            let feedPage = page;
+            if (group.orientation === 'landscape') {
+                const feed = document.createElement('canvas');
+                feed.width = canvas.height; feed.height = canvas.width;
+                const feedCtx = feed.getContext('2d');
+                feedCtx.translate(0, feed.height); feedCtx.rotate(-Math.PI / 2);
+                feedCtx.drawImage(canvas, 0, 0);
+                feedPage = { dataUrl: feed.toDataURL('image/jpeg', .95), canvasW: feed.width, canvasH: feed.height, ptW: ptH, ptH: ptW };
+                feed.width = feed.height = 0;
+            }
+            printGroups.push(uint8ToBase64(buildPDFFromImages(Array(group.quantity).fill(feedPage))));
+            canvas.width = canvas.height = 0;
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            if (!modal.isConnected) throw new Error('Print preparation canceled.');
+        }
+        return {bytes: buildPDFFromImages(pages), printGroups, groups, total};
+    }
+
     window.openPrintStampOnly = function () {
         const existing = document.getElementById('printStampOnlyModal');
         if (existing) existing.remove();
@@ -2535,7 +2670,7 @@
             border:1px solid var(--border-color);
             border-radius:12px;
             padding:0;
-            width:min(900px,99vw);
+            width:min(1120px,99vw);
             max-height:92vh;
             box-shadow:var(--shadow-md);
             display:flex;flex-direction:column;
@@ -2549,24 +2684,48 @@
               </div>
             </div>
 
+            <style>
+              #printStampOnlyModal .pso-group{display:flex;align-items:center;gap:4px;padding:5px;border:1px solid var(--border-color);border-radius:6px;background:var(--bg-primary)}
+              #printStampOnlyModal .pso-group.active{border-color:var(--accent-color,#1976d2);background:var(--bg-tertiary)}
+              #printStampOnlyModal .pso-group button{background:transparent;color:var(--text-primary);border:0;padding:6px;cursor:pointer}
+              #printStampOnlyModal .pso-group button:disabled{opacity:.35;cursor:default}
+              #printStampOnlyModal [data-pso-select]{flex:1;text-align:left;min-width:0;font-size:12px}
+              #printStampOnlyModal small{display:block;margin-top:4px;color:var(--text-secondary)}
+              #printStampOnlyModal .pso-grip{cursor:grab;padding:6px}
+              #printStampOnlyModal{color:var(--text-primary)}
+              #printStampOnlyModal #psoGroups{max-height:230px;overflow-y:auto;padding:2px}
+              #printStampOnlyModal .pso-presets .stamp-preset-btn{color:var(--text-primary);background:var(--bg-primary);border:1px solid var(--border-color);border-radius:6px;min-height:32px;letter-spacing:0;font-weight:500}
+              #printStampOnlyModal .pso-presets .stamp-preset-btn:hover,#printStampOnlyModal .pso-presets .stamp-preset-btn:focus-visible{color:var(--text-primary)!important;background:var(--bg-tertiary);border-color:var(--accent-color,#1976d2);filter:none}
+              #printStampOnlyModal .pso-presets .stamp-preset-btn[aria-pressed=true]{color:var(--text-primary)!important;background:var(--bg-tertiary);border:2px solid var(--accent-color,#1976d2);font-weight:700}
+              #printStampOnlyModal .pso-group.active{border:2px solid var(--accent-color,#1976d2)}
+
+              #printStampOnlyModal .pso-settings{flex:0 1 500px;min-width:0}
+              @media(max-width:700px){#printStampOnlyModal .pso-body{flex-direction:column;overflow:auto!important}#printStampOnlyModal .pso-settings{flex:none;overflow:visible!important}#printStampOnlyModal .pso-preview{flex:none!important;min-height:380px}}
+            </style>
             <!-- Body: left settings + right preview -->
-            <div style="display:flex;flex:1;min-height:0;overflow:hidden">
+            <div class="pso-body" style="display:flex;flex:1;min-height:0;overflow:hidden">
 
               <!-- LEFT: Settings -->
-              <div style="
-                flex:0 0 500px;
+              <div class="pso-settings" style="
                 display:flex;flex-direction:column;gap:14px;
                 padding:18px 20px;
                 overflow-y:auto;
                 border-right:1px solid var(--border-color);
               ">
                 <div style="display:flex;flex-direction:column;gap:8px">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong>Ordered print list</strong><button id="psoAddGroup" class="btn btn-secondary" type="button"><i class="fa fa-plus"></i> Add group</button></div>
+                  <div id="psoGroups" style="display:grid;gap:6px"></div>
+                  <div id="psoTotal" style="font-size:12px;color:var(--text-secondary)" aria-live="polite"></div>
+                  <div style="font-size:11px;color:var(--text-secondary)">Print order: top to bottom — Group 1 feeds first, then Group 2. Load the first group on the exposed/front side of the rear-feed stack, printable side facing up. Keep short edges feeding first, even for landscape. Confirm feed order with two marked scrap sheets before loading originals.</div>
+                  <div style="display:flex;align-items:center;gap:8px"><span id="psoPrinter" role="status" style="flex:1;font-size:12px;color:var(--text-secondary)">Detecting printer…</span><button id="psoDetectPrinter" class="btn btn-secondary" type="button" title="Refresh printer detection"><i class="fa fa-refresh"></i> Detect</button></div>
+                  <strong id="psoEditing" style="margin-top:8px;font-size:13px"></strong>
+                  <div class="pso-presets" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px">${['A4','Letter','Long'].map(paper => ['portrait','landscape'].map(orientation => `<button class="stamp-preset-btn" data-pso-paper="${paper}" data-pso-orientation="${orientation}" type="button" onclick="applyStampPaperPreset('${paper}','${orientation}')">${paper === 'Letter' ? '8.5 × 11' : paper === 'Long' ? '8.5 × 13' : paper} ${orientation}</button>`).join('')).join('')}</div>
                   <label style="font-size:12px;font-weight:600;color:var(--text-secondary)">Paper Size</label>
                   <select id="psoPageSize" class="stamp-input" style="width:100%">
                     ${sizeOptions}
                   </select>
                   <div style="font-size:11px;color:var(--text-secondary);line-height:1.45">
-                    The printed PDF is created at this exact size. If Chrome still shows a different printer paper size, select the matching paper in the print dialog.
+                    Each group is sent with its own paper size. Load the matching sheets in feed order before printing.
                   </div>
                 </div>
 
@@ -2582,6 +2741,12 @@
                   </div>
                 </div>
 
+                <div style="display:flex;flex-direction:column;gap:8px">
+                  <label style="font-size:12px;font-weight:600;color:var(--text-secondary)">Quantity for this group</label>
+                  <input type="number" id="psoCopies" class="stamp-input" value="1" min="1" max="99" style="width:80px">
+                  <div style="font-size:11px;color:var(--text-secondary)">Repeats this group’s stamp page before the next group.</div>
+                </div>
+
                 <!-- Paper feed guide -->
                 <div id="psoFeedGuide" style="
                     background:var(--bg-tertiary);
@@ -2595,15 +2760,11 @@
                   <div style="font-size:11px;color:var(--text-secondary);line-height:1.6" id="psoFeedDesc"></div>
                 </div>
 
-                <div style="display:flex;flex-direction:column;gap:8px">
-                  <label style="font-size:12px;font-weight:600;color:var(--text-secondary)">Copies to print</label>
-                  <input type="number" id="psoCopies" class="stamp-input" value="1" min="1" max="99" style="width:80px">
-                  <div style="font-size:11px;color:var(--text-secondary)">Prints this same stamp page multiple times.</div>
-                </div>
+
               </div>
 
               <!-- RIGHT: Live preview -->
-              <div style="
+              <div class="pso-preview" style="
                 flex:1;min-width:0;
                 display:flex;flex-direction:column;
                 background:#6b7280;
@@ -2616,7 +2777,7 @@
                   background:rgba(0,0,0,0.25);
                   letter-spacing:0.4px;
                   flex-shrink:0;
-                ">PREVIEW — updates as you adjust stamp settings</div>
+                ">SELECTED GROUP — drag the stamp to position it</div>
                 <div style="
                   flex:1;min-height:0;
                   overflow:auto;
@@ -2633,12 +2794,14 @@
             </div>
 
             <!-- Footer buttons -->
-            <div style="
+            <div class="pso-footer" style="
               padding:14px 20px;
               border-top:1px solid var(--border-color);
-              display:flex;gap:8px;
+              display:flex;gap:8px;flex-wrap:wrap;
               flex-shrink:0;
             ">
+              <span id="psoStatus" role="status" style="flex-basis:100%;font-size:12px;color:var(--text-secondary)"></span>
+              <button onclick="executePrintStampOnly(true)" class="btn btn-secondary" type="button">Download list PDF</button>
               <button onclick="executePrintStampOnly()" class="btn btn-primary" style="flex:1;justify-content:center;"><i class="fa fa-print"></i> Print</button>
               <button onclick="document.getElementById('printStampOnlyModal').remove()" class="btn" style="flex:1;background:var(--bg-tertiary);border:1px solid var(--border-color);color:var(--text-primary);justify-content:center;">Cancel</button>
             </div>
@@ -2678,10 +2841,8 @@
             });
         }
 
-        // Close on backdrop click
-        modal.addEventListener('click', function(e) {
-            if (e.target === modal) modal.remove();
-        });
+        setupPsoGroups(modal);
+        // Keep the dialog open on backdrop clicks; dismiss with Cancel or Escape.
     };
 
     // ─── Render the modal's own preview canvas ────────────────────────────────
@@ -4002,67 +4163,62 @@
         }
     };
 
-    window.executePrintStampOnly = async function () {
-        const sizeKey    = document.getElementById('psoPageSize')?.value || stampOnlyLastSize;
-        const orient     = document.querySelector('input[name="psoOrient"]:checked')?.value || 'portrait';
-        const copies  = Math.max(1, Math.min(99, parseInt(document.getElementById('psoCopies')?.value) || 1));
-
-        let { w: ptW, h: ptH } = PAGE_SIZES[sizeKey];
-        if (orient === 'landscape') { [ptW, ptH] = [ptH, ptW]; }
-
-        const SCALE  = 2.0;
-        const cW     = Math.round(ptW * SCALE);
-        const cH     = Math.round(ptH * SCALE);
-        const canvas = document.createElement('canvas');
-        canvas.width  = cW;
-        canvas.height = cH;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, cW, cH);
-
-        const now = new Date();
-
-        if (stampMode === 'formatted') readFmtSettings();
-        else if (stampMode === 'seal') readSealSettings();
-        else if (stampMode === 'received') readRecvSettings();
-        else readStampSettings();
-
-        // Draw stamp exactly as shown in preview — no rotation.
-        // What you see in the canvas is what prints.
-        drawStampOnCanvas(ctx, cW, cH, now);
-
-        document.getElementById('printStampOnlyModal')?.remove();
-
-        // ── Build a PDF with the exact MediaBox matching the chosen paper size ─
-        // Chrome reads the PDF MediaBox to set the paper size in the print dialog.
-        // This is more reliable than @page CSS for paper size detection.
-        const dataUrl  = canvas.toDataURL('image/jpeg', 0.95);
-        const pdfPages = [{ dataUrl, canvasW: cW, canvasH: cH, ptW, ptH }];
-        const pdfBytes = buildPDFFromImages(pdfPages);
-        const b64      = uint8ToBase64(pdfBytes);
-        const pdfBlob  = new Blob(
-            [Uint8Array.from(atob(b64), ch => ch.charCodeAt(0))],
-            { type: 'application/pdf' }
-        );
-
+    async function detectPsoPrinter(modal) {
+        const label = modal?.querySelector('#psoPrinter');
+        if (label) label.textContent = 'Detecting printer…';
         try {
-            await printPdfWithLocalHelper(b64, {
-                paperSize: getPrintHelperPaperSize(sizeKey),
-                monochrome: false,
-                scale: 'noscale',
-                copies
-            });
-            showNotification('Sent directly to printer.', 'success');
-            return;
+            const response = await fetch('http://127.0.0.1:9100/printers', {signal: AbortSignal.timeout(10000)});
+            const result = await response.json();
+            if (!response.ok || result.ok === false) throw new Error(result.error || 'Printer discovery failed.');
+            const printer = result.recommendedPrinter || result.defaultPrinter;
+            if (!printer?.name) throw new Error('No installed printer was detected.');
+            if (label) label.textContent = `Direct printer: ${printer.name}${printer.driverName ? ' · ' + printer.driverName : ''}`;
+            return printer;
         } catch (error) {
-            console.warn('Local print helper failed; falling back to browser print.', error);
-            const helperMessage = error.name === 'AbortError' || error.message === 'Failed to fetch'
-                ? 'Local print helper is not running. Start it with npm run print-helper.'
-                : (error.message || 'Local print helper could not print');
-            showNotification(helperMessage + ' Opening browser print instead.', 'warning');
+            const reason = error.message === 'Failed to fetch' || error.name === 'TimeoutError'
+                ? 'Cannot reach the local print helper. Start it and allow local-network access for this site.' : error.message;
+            if (label) label.textContent = reason;
+            throw new Error(reason);
         }
-
-        printPdfInBrowser(pdfBlob);
+    }
+    window.executePrintStampOnly = async function (downloadOnly = false) {
+        const modal = document.getElementById('printStampOnlyModal');
+        if (!modal || modal._building) return;
+        modal._building = true;
+        modal.querySelector('.pso-body').inert = true;
+        const status = modal.querySelector('#psoStatus'); status.textContent = 'Preparing your ordered print list…';
+        modal.querySelectorAll('button,input,select').forEach(control => control.disabled = true);
+        try {
+            const job = modal._pendingPsoJob || await buildPsoOrderedPdf(modal);
+            if (downloadOnly) { downloadFile(uint8ToBase64(job.bytes), 'stamp-print-list.pdf'); status.textContent = `Saved ${job.total} sheets in list order.`; return; }
+            const printer = modal._pendingPsoJob?.printer || await detectPsoPrinter(modal);
+            if (!modal.isConnected) return;
+            job.printer = printer; job.nextGroup = job.nextGroup || 0; modal._pendingPsoJob = job;
+            for (; job.nextGroup < job.groups.length; job.nextGroup++) {
+                const group = job.groups[job.nextGroup];
+                status.textContent = `Sending group ${job.nextGroup + 1} of ${job.groups.length} to ${printer.name}…`;
+                await printPdfWithLocalHelper(job.printGroups[job.nextGroup], {
+                    printer: printer.name, paperSize: getPrintHelperPaperSize(group.paper),
+                    orientation: 'portrait', monochrome: false, scale: 'noscale', side: 'simplex', copies: 1
+                });
+                if (!modal.isConnected) return;
+            }
+            modal._pendingPsoJob = null; modal.remove();
+            showNotification(`Sent ${job.total} sheets to ${printer.name} in list order.`, 'success');
+        } catch (error) {
+            const sent = modal._pendingPsoJob?.nextGroup || 0;
+            status.textContent = `${error.message || 'Direct printing failed.'} ${sent} groups confirmed sent. Browser printing was not opened.${modal._pendingPsoJob ? ' Check the printer queue before retrying; an interrupted request may already have queued the failed group.' : ''}`;
+        } finally {
+            modal._building = false;
+            modal.querySelector('.pso-body').inert = !!modal._pendingPsoJob;
+            modal.querySelectorAll('button,input,select').forEach(control => control.disabled = !!modal._pendingPsoJob);
+            if (modal.isConnected) {
+                if (!modal._pendingPsoJob) renderPsoGroups();
+                modal.querySelectorAll('.pso-footer button').forEach(control => control.disabled = false);
+                const print = modal.querySelector('[onclick="executePrintStampOnly()"]');
+                print.textContent = modal._pendingPsoJob ? 'Retry remaining groups' : 'Print';
+            }
+        }
     };
 
     // Draw the stamp at its configured positionX/Y
