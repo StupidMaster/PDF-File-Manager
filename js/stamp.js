@@ -175,7 +175,8 @@
         'A4', 'Photo4x6', 'Photo5x7', 'A6', 'A5', 'B5', 'B6',
         'Photo3_5x5', 'Photo5x8', 'Photo8x10', 'Wide16x9',
         'Postcard100x148', 'Envelope10', 'EnvelopeDL', 'EnvelopeC6',
-        'Letter', 'Long', 'IndianLegal', 'Legal', 'SixteenK', 'Short'
+        'Letter', 'Long', 'IndianLegal', 'Legal', 'SixteenK', 'Short',
+        'LetterPortrait', 'LetterLandscape', 'A4Portrait', 'A4Landscape', 'LongPortrait', 'LongLandscape'
     ];
 
     function saveStampSettings() {
@@ -401,11 +402,20 @@
                   <option value="Long">Long (8.5 x 13in)</option>
                   <option value="A4">A4 (210 x 297mm)</option>
                   <option value="A5">A5 (148 x 210mm)</option>
+                  ${['A4', 'Letter', 'Long'].map(paper => ['Portrait', 'Landscape'].map(orientation => `<option value="${paper}${orientation}">${paper === 'Long' ? '8.5 × 13' : paper === 'Letter' ? '8.5 × 11' : 'A4'} · ${orientation}</option>`).join('')).join('')}
                 </select>
                 <div id="stampPdfPaperInfo" style="font-size:11px;color:var(--text-secondary);line-height:1.5;margin-top:6px">
                   The scanned page keeps its original physical size and is centered on the selected paper.
                 </div>
               </div>
+            </div>
+
+            <div class="stamp-section">
+              <div class="stamp-section-title"><i class="fa fa-file-o"></i> Paper &amp; Position Presets</div>
+              <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+                ${['A4', 'Letter', 'Long'].map(paper => ['Portrait', 'Landscape'].map(orientation => `<button class="stamp-mode-btn" data-paper-preset="${paper}${orientation}" onclick="applyStampPaperPreset('${paper}', '${orientation.toLowerCase()}')" title="Official stamp · bottom center"><i class="fa fa-file-o" aria-hidden="true"></i> ${paper === 'Letter' ? '8.5 × 11' : paper === 'Long' ? '8.5 × 13' : 'A4'}<br>${orientation}</button>`).join('')).join('')}
+              </div>
+              <p style="font-size:11px;color:var(--text-secondary);margin:8px 0 0">Official stamp, centered near the bottom. Stamp text stays unchanged.</p>
             </div>
 
             <!-- Mode Toggle -->
@@ -583,7 +593,7 @@
                 </div>
                 <div class="stamp-row">
                   <label class="stamp-label">Vertical</label>
-                  <input type="range" id="fmtPosY" min="5" max="95" value="${fmtSettings.positionY}" oninput="onFmtPositionChange()" style="flex:1">
+                  <input type="range" id="fmtPosY" min="5" max="95" step="0.01" value="${fmtSettings.positionY}" oninput="onFmtPositionChange()" style="flex:1">
                   <span id="fmtPosYVal" style="width:36px;text-align:right">${fmtSettings.positionY}%</span>
                 </div>
                 <label class="stamp-check" style="font-size:12px;margin-top:4px">
@@ -983,7 +993,7 @@
     }
 
     // ─── Mode toggle ──────────────────────────────────────────────────────────
-    window.switchStampMode = function (mode) {
+    window.switchStampMode = function (mode, silent = false) {
         stampMode = mode;
         document.getElementById('simpleStampControls').style.display    = mode === 'simple'    ? '' : 'none';
         document.getElementById('formattedStampControls').style.display = mode === 'formatted' ? '' : 'none';
@@ -996,7 +1006,7 @@
         saveStampSettings();
 
         // Toast for stamp type switch — only after initial UI setup is complete
-        if (_stampModeReady) {
+        if (_stampModeReady && !silent) {
             const modeLabels = { simple: 'Simple Text', formatted: 'Official Stamp', seal: 'Round Seal', received: 'Received / Released' };
             showToast('Stamp type: ' + (modeLabels[mode] || mode));
         }
@@ -1466,7 +1476,7 @@
         let ptW = preset.w;
         let ptH = preset.h;
 
-        if ((sourcePtW > sourcePtH && ptW < ptH) || (sourcePtH > sourcePtW && ptW > ptH)) {
+        if (!preset.fixedOrientation && ((sourcePtW > sourcePtH && ptW < ptH) || (sourcePtH > sourcePtW && ptW > ptH))) {
             [ptW, ptH] = [ptH, ptW];
         }
 
@@ -2151,6 +2161,49 @@
         'Short':          { w: 612,    h: 936,    label: 'Short / Folio (8.5 x 13 in)' },
     });
 
+    // Explicit orientations must also survive PDF preview/export and per-document state.
+    for (const paper of ['A4', 'Letter', 'Long']) {
+        const size = PAGE_SIZES[paper];
+        for (const orientation of ['Portrait', 'Landscape']) {
+            PAGE_SIZES[paper + orientation] = {
+                w: orientation === 'Landscape' ? size.h : size.w,
+                h: orientation === 'Landscape' ? size.w : size.h,
+                label: `${size.label} · ${orientation}`, fixedOrientation: true
+            };
+        }
+    }
+
+    window.applyStampPaperPreset = function (paper, orientation) {
+        if (!['A4', 'Letter', 'Long'].includes(paper) || !['portrait', 'landscape'].includes(orientation)) return;
+        const key = paper + (orientation === 'portrait' ? 'Portrait' : 'Landscape');
+        stampOnlyLastSize = paper;
+        const orient = document.getElementById('stampOnlyOrient');
+        if (orient) orient.value = orientation;
+        const printSize = document.getElementById('psoPageSize');
+        if (printSize) printSize.value = paper;
+        const radio = document.querySelector(`input[name="psoOrient"][value="${orientation}"]`);
+        if (radio) radio.checked = true;
+        // Keep page-specific customizations, applying placement to the current page when customized.
+        const settings = !stampOnlyMode && pageOverrides[stampPreviewPage] ? pageOverrides[stampPreviewPage] : fmtSettings;
+        // Keep the lower edge 42 points from the paper edge in every preset.
+        // The formatted stamp is 180 * scale * (shortSide / 600) points tall.
+        const size = PAGE_SIZES[key];
+        const scale = 0.45;
+        const halfStampHeight = 90 * scale * Math.min(size.w, size.h) / 600;
+        const positionY = Number((100 * (size.h - 42 - halfStampHeight) / size.h).toFixed(2));
+        Object.assign(settings, { positionX: 50, positionY, scale });
+        window.switchStampMode('formatted', true);
+        loadSettingsIntoUI(settings);
+        stampPdfPaperSize = key;
+        const select = document.getElementById('stampPdfPaperSize');
+        if (select) select.value = key;
+        saveActiveStampDocumentState();
+        saveStampSettings();
+        if (stampOnlyMode) renderStampOnlyPreview();
+        else if (stampPdfDoc) renderStampPreviewPage();
+        showToast(`${PAGE_SIZES[key].label} · bottom-center stamp`, 'success');
+    };
+
     // Loading effect wrapper for orientation change
     window.stampOnlyOrientChange = function () {
         const overlay = showStampPreviewLoading('Updating orientation…');
@@ -2167,7 +2220,7 @@
     window.renderStampOnlyPreview = function renderStampOnlyPreview() {
         restoreSingleStampCanvas();
         // Read paper size from print modal if open, else use A4 default
-        const sizeKey  = document.getElementById('psoPageSize')?.value || 'A4';
+        const sizeKey  = document.getElementById('psoPageSize')?.value || stampOnlyLastSize;
         const orient   = document.getElementById('stampOnlyOrient')?.value || 'portrait';
         const size     = PAGE_SIZES[sizeKey] || PAGE_SIZES['A4'];
 
@@ -2318,7 +2371,7 @@
                 showTime:      g('fmtShowTime')?.checked    ?? fmtSettings.showTime,
                 transparentBg: g('fmtTransparent')?.checked ?? fmtSettings.transparentBg,
                 positionX:     parseInt(g('fmtPosX')?.value)        || fmtSettings.positionX,
-                positionY:     parseInt(g('fmtPosY')?.value)        || fmtSettings.positionY,
+                positionY:     parseFloat(g('fmtPosY')?.value)        || fmtSettings.positionY,
                 applyPages:    fmtSettings.applyPages,
                 pageRange:     g('fmtPageRange')?.value     ?? fmtSettings.pageRange,
             };
@@ -2465,6 +2518,7 @@
         if (existing) existing.remove();
 
         const sizeOptions = Object.entries(PAGE_SIZES)
+            .filter(([, size]) => !size.fixedOrientation)
             .map(([k, v]) => `<option value="${k}" ${k === stampOnlyLastSize ? 'selected' : ''}>${v.label}</option>`).join('');
 
         const modal = document.createElement('div');
@@ -3949,7 +4003,7 @@
     };
 
     window.executePrintStampOnly = async function () {
-        const sizeKey    = document.getElementById('psoPageSize')?.value || 'A4';
+        const sizeKey    = document.getElementById('psoPageSize')?.value || stampOnlyLastSize;
         const orient     = document.querySelector('input[name="psoOrient"]:checked')?.value || 'portrait';
         const copies  = Math.max(1, Math.min(99, parseInt(document.getElementById('psoCopies')?.value) || 1));
 
@@ -4302,7 +4356,7 @@
         fmtSettings.showTime      =  g('fmtShowTime')?.checked   ?? true;
         fmtSettings.transparentBg =  g('fmtTransparent')?.checked ?? true;
         fmtSettings.positionX     =  parseInt(g('fmtPosX')?.value)       || 50;
-        fmtSettings.positionY     =  parseInt(g('fmtPosY')?.value)       || 50;
+        fmtSettings.positionY     =  parseFloat(g('fmtPosY')?.value)       || 50;
         fmtSettings.pageRange     =  g('fmtPageRange')?.value    || '';
     }
 
@@ -4855,7 +4909,7 @@
 
     window.onFmtPositionChange = function () {
         const x = parseInt(document.getElementById('fmtPosX')?.value) || 50;
-        const y = parseInt(document.getElementById('fmtPosY')?.value) || 50;
+        const y = parseFloat(document.getElementById('fmtPosY')?.value) || 50;
         const xv = document.getElementById('fmtPosXVal'), yv = document.getElementById('fmtPosYVal');
         if (xv) xv.textContent = x + '%'; if (yv) yv.textContent = y + '%';
         if (!isOnCustomPage()) { fmtSettings.positionX = x; fmtSettings.positionY = y; }
