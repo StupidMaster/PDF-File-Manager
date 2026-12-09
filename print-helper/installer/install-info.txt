@@ -1,0 +1,18 @@
+PDF File Manager Print Helper
+
+Installs for the current Windows user (Windows 10/11, x64).
+Includes a private Node.js runtime and SumatraPDF printing engine.
+No separate Node.js or XAMPP installation is needed.
+
+Starts in the background now and automatically whenever you sign in.
+Allows https://stupidmaster.github.io and https://soms.local to detect printers
+and submit print jobs. Browser permissions are scoped to the entire origin,
+not only the /PDF-File-Manager path.
+Listens only on this computer: 127.0.0.1:9100.
+
+Install your printer's Windows driver and choose your default printer first.
+Your browser may separately ask you to allow local-network access.
+The installer does not bypass browser permissions or modify your firewall.
+
+If upgrading, finish any print requests before continuing.
+Uninstall from Windows Settings > Apps when no longer needed.

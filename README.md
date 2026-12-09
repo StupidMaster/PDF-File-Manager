@@ -19,6 +19,17 @@ PDF Manager Pro is a powerful, client-side PDF manipulation tool that runs entir
 
 ## 🚀 Quick Start
 
+### Windows direct-print helper
+
+[Download the Windows installer](https://github.com/StupidMaster/PDF-File-Manager/releases/download/print-helper-v1.0.0/PDF-Print-Helper-Setup-1.0.0.exe)
+([release notes and SHA-256 checksum](https://github.com/StupidMaster/PDF-File-Manager/releases/tag/print-helper-v1.0.0)).
+
+Install it on each Windows 10/11 x64 computer where you want direct printing.
+It includes its own runtime, allows this project's GitHub Pages site, and starts
+automatically at Windows sign-in. Install your printer's Windows driver separately
+and allow local-network access in the browser if prompted. The installer is unsigned.
+See the [helper setup instructions](print-helper/README.md) for details.
+
 ### Option 1: Direct Browser Usage (Simplest)
 
 Just open `index.html` in any modern browser:
