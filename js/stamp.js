@@ -2609,7 +2609,9 @@
         canvas.onpointermove = event => { if (dragging) place(event); };
         canvas.onpointerup = canvas.onpointercancel = () => { dragging = false; };
         selectPsoGroup(psoSelected);
-        modal.querySelector('#psoDetectPrinter').onclick = () => detectPsoPrinter(modal).catch(() => {});
+        modal.querySelectorAll('#psoDetectPrinter, #psoRetryPrinter').forEach(button => {
+            button.onclick = () => detectPsoPrinter(modal).catch(() => {});
+        });
         detectPsoPrinter(modal).catch(() => {});
     }
     async function buildPsoOrderedPdf(modal) {
@@ -2692,6 +2694,15 @@
               #printStampOnlyModal [data-pso-select]{flex:1;text-align:left;min-width:0;font-size:12px}
               #printStampOnlyModal small{display:block;margin-top:4px;color:var(--text-secondary)}
               #printStampOnlyModal .pso-grip{cursor:grab;padding:6px}
+              #printStampOnlyModal .pso-helper-guide{padding:12px;border:1px solid var(--border-color);border-left:3px solid var(--accent-color,#1976d2);border-radius:6px;background:var(--bg-primary);font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+              #printStampOnlyModal .pso-helper-guide[hidden]{display:none}
+              #printStampOnlyModal .pso-helper-guide summary{cursor:pointer;font-weight:600;color:var(--text-primary)}
+              #printStampOnlyModal .pso-helper-guide ol{padding-left:20px;margin:10px 0}
+              #printStampOnlyModal .pso-helper-guide li+li{margin-top:8px}
+              #printStampOnlyModal .pso-helper-guide a{color:var(--accent-color,#1976d2);text-decoration:underline}
+              #printStampOnlyModal .pso-helper-guide p{margin:8px 0;color:var(--text-secondary)}
+              #printStampOnlyModal .pso-helper-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
               #printStampOnlyModal{color:var(--text-primary)}
               #printStampOnlyModal #psoGroups{max-height:230px;overflow-y:auto;padding:2px}
               #printStampOnlyModal .pso-presets .stamp-preset-btn{color:var(--text-primary);background:var(--bg-primary);border:1px solid var(--border-color);border-radius:6px;min-height:32px;letter-spacing:0;font-weight:500}
@@ -2718,6 +2729,18 @@
                   <div id="psoTotal" style="font-size:12px;color:var(--text-secondary)" aria-live="polite"></div>
                   <div style="font-size:11px;color:var(--text-secondary)">Print order: top to bottom — Group 1 feeds first, then Group 2. Load the first group on the exposed/front side of the rear-feed stack, printable side facing up. Keep short edges feeding first, even for landscape. Confirm feed order with two marked scrap sheets before loading originals.</div>
                   <div style="display:flex;align-items:center;gap:8px"><span id="psoPrinter" role="status" style="flex:1;font-size:12px;color:var(--text-secondary)">Detecting printer…</span><button id="psoDetectPrinter" class="btn btn-secondary" type="button" title="Refresh printer detection"><i class="fa fa-refresh"></i> Detect</button></div>
+                  <details id="psoHelperGuide" class="pso-helper-guide" hidden open>
+                    <summary><i class="fa fa-info-circle" aria-hidden="true"></i> Set up direct printing</summary>
+                    <ol>
+                      <li><strong>Install the helper on this computer.</strong> <a href="https://github.com/StupidMaster/PDF-File-Manager/releases/download/print-helper-v1.0.0/PDF-Print-Helper-Setup-1.0.0.exe" target="_blank" rel="noopener noreferrer">Download the Windows installer</a> and run it. It includes the runtime and starts automatically when you sign in. Windows 10/11 x64 is required.</li>
+                      <li><strong>Allow browser access.</strong> Click the site-controls icon beside the address bar, open <strong>Site settings</strong>, and set <strong>Apps on device</strong> to <strong>Allow</strong> for this PDF Manager site. Depending on your browser, this may be called <strong>Local network access</strong> or <strong>Localhost access</strong>. If a permission prompt appears, choose <strong>Allow</strong>.</li>
+                      <li><strong>Check your printer.</strong> Install its Windows driver and select the printer you want as your Windows default. If the helper is stopped, open <strong>Start Print Helper</strong> from the Windows Start menu.</li>
+                      <li><strong>Try again.</strong> Click <strong>Retry detection</strong> below. If your browser asks you to reload after changing permissions, reload the page and reopen this dialog.</li>
+                    </ol>
+                    <p>Refreshing alone does not reset a blocked permission. Complete setup on each computer you print from. The installer is unsigned; managed computers may require IT approval.</p>
+                    <div class="pso-helper-actions"><button id="psoRetryPrinter" type="button" class="btn btn-secondary"><i class="fa fa-refresh" aria-hidden="true"></i> Retry detection</button><a href="http://127.0.0.1:9100/health" target="_blank" rel="noopener noreferrer">Check helper status</a></div>
+                    <p>The status page should show &quot;ok&quot;: true. If it opens but detection still fails, check the site's browser permission. If it does not open, start or reinstall the helper.</p>
+                  </details>
                   <strong id="psoEditing" style="margin-top:8px;font-size:13px"></strong>
                   <div class="pso-presets" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px">${['A4','Letter','Long'].map(paper => ['portrait','landscape'].map(orientation => `<button class="stamp-preset-btn" data-pso-paper="${paper}" data-pso-orientation="${orientation}" type="button" onclick="applyStampPaperPreset('${paper}','${orientation}')">${paper === 'Letter' ? '8.5 × 11' : paper === 'Long' ? '8.5 × 13' : paper} ${orientation}</button>`).join('')).join('')}</div>
                   <label style="font-size:12px;font-weight:600;color:var(--text-secondary)">Paper Size</label>
@@ -4165,6 +4188,9 @@
 
     async function detectPsoPrinter(modal) {
         const label = modal?.querySelector('#psoPrinter');
+        const guide = modal?.querySelector('#psoHelperGuide');
+        const buttons = modal.querySelectorAll('#psoDetectPrinter, #psoRetryPrinter');
+        buttons.forEach(button => button.disabled = true);
         if (label) label.textContent = 'Detecting printer…';
         try {
             const response = await fetch('http://127.0.0.1:9100/printers', {signal: AbortSignal.timeout(10000)});
@@ -4173,12 +4199,16 @@
             const printer = result.recommendedPrinter || result.defaultPrinter;
             if (!printer?.name) throw new Error('No installed printer was detected.');
             if (label) label.textContent = `Direct printer: ${printer.name}${printer.driverName ? ' · ' + printer.driverName : ''}`;
+            if (guide) guide.hidden = true;
             return printer;
         } catch (error) {
+            if (guide) { guide.hidden = false; guide.open = true; }
             const reason = error.message === 'Failed to fetch' || error.name === 'TimeoutError'
                 ? 'Cannot reach the local print helper. Start it and allow local-network access for this site.' : error.message;
             if (label) label.textContent = reason;
             throw new Error(reason);
+        } finally {
+            buttons.forEach(button => button.disabled = !!modal._building);
         }
     }
     window.executePrintStampOnly = async function (downloadOnly = false) {
