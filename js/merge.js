@@ -1932,6 +1932,77 @@ function downloadBlob(blob, filename) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function setupSkippedPdfTooltip(modal) {
+    const list = modal.querySelector('#mergeFolderConfirmList');
+    const tip = document.createElement('div');
+    tip.className = 'merge-skipped-tooltip';
+    tip.id = 'mergeSkippedTooltip';
+    tip.setAttribute('role', 'tooltip');
+    tip.hidden = true;
+    modal.appendChild(tip);
+    let activeRow, timer;
+
+    function hide() {
+        clearTimeout(timer);
+        activeRow?.removeAttribute('aria-describedby');
+        activeRow = null;
+        tip.hidden = true;
+    }
+
+    function show(event) {
+        const row = event.target.closest('.merge-folder-skipped-row');
+        if (!row) return;
+        clearTimeout(timer);
+        if (row === activeRow) return;
+        hide();
+        activeRow = row;
+        tip.textContent = row.querySelector('span').textContent + '\n' + row.querySelector('small').textContent;
+        row.setAttribute('aria-describedby', tip.id);
+        tip.hidden = false;
+        position(row);
+    }
+
+    function position(row) {
+        const rect = row.getBoundingClientRect();
+        const above = rect.top - 18;
+        const below = window.innerHeight - rect.bottom - 18;
+        tip.style.maxHeight = Math.max(above, below) + 'px';
+        const top = below >= tip.offsetHeight || below >= above
+            ? rect.bottom + 6 : rect.top - tip.offsetHeight - 6;
+        tip.style.top = Math.max(8, top) + 'px';
+        tip.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - tip.offsetWidth - 8)) + 'px';
+    }
+
+    list.addEventListener('pointerover', show);
+    list.addEventListener('focusin', show);
+    list.addEventListener('click', show);
+    list.addEventListener('pointerout', event => {
+        if (activeRow && !activeRow.contains(event.relatedTarget)) timer = setTimeout(hide, 150);
+    });
+    tip.addEventListener('pointerenter', () => clearTimeout(timer));
+    tip.addEventListener('pointerleave', hide);
+    list.addEventListener('focusout', hide);
+    modal.addEventListener('scroll', event => {
+        if (!activeRow || event.target === tip) return;
+        const rect = activeRow.getBoundingClientRect();
+        const bounds = list.getBoundingClientRect();
+        if (activeRow.matches(':focus, :hover') && rect.bottom > bounds.top && rect.top < bounds.bottom) {
+            position(activeRow);
+        } else hide();
+    }, true);
+    window.addEventListener('resize', hide);
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !tip.hidden) {
+            event.stopPropagation();
+            hide();
+        }
+    }, true);
+    modal.addEventListener('pointerdown', event => {
+        if (!tip.contains(event.target) && !activeRow?.contains(event.target)) hide();
+    });
+    return hide;
+}
+
 function getMergeFolderConfirmModal() {
     let modal = document.getElementById('mergeFolderConfirmModal');
     if (modal) return modal;
@@ -1961,12 +2032,15 @@ function getMergeFolderConfirmModal() {
     modal.addEventListener('click', event => {
         if (event.target === modal) closeMergeFolderConfirm();
     });
+    modal.hideSkippedTooltip = setupSkippedPdfTooltip(modal);
     document.body.appendChild(modal);
     return modal;
 }
 
 window.closeMergeFolderConfirm = function() {
-    document.getElementById('mergeFolderConfirmModal')?.classList.remove('active');
+    const modal = document.getElementById('mergeFolderConfirmModal');
+    modal?.hideSkippedTooltip();
+    modal?.classList.remove('active');
 };
 
 window.reviewMergeFolderMode = function() {
@@ -2003,7 +2077,7 @@ window.reviewMergeFolderMode = function() {
     const skippedRows = analysis.skippedFiles.length ? `
         <div class="merge-folder-skipped-title">Skipped PDFs</div>
         ${analysis.skippedFiles.slice(0, 120).map(item => `
-            <div class="merge-folder-confirm-row merge-folder-skipped-row">
+            <div class="merge-folder-confirm-row merge-folder-skipped-row" tabindex="0">
                 <i class="fa fa-exclamation-triangle"></i>
                 <span>${escapeHtml(`${item.folder}/${item.subfolder ? item.subfolder + '/' : ''}${item.filename}`)}</span>
                 <small>Missing: ${escapeHtml(item.missing.join(', '))}</small>

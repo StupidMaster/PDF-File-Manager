@@ -1057,6 +1057,33 @@ body {
   font-weight: 700;
 }
 
+.merge-folder-skipped-row:hover,
+.merge-folder-skipped-row:focus-visible {
+  border-color: #e59a31;
+  background: var(--bg-tertiary);
+  cursor: help;
+}
+
+.merge-skipped-tooltip {
+  position: fixed;
+  z-index: 1;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(580px, calc(100vw - 16px));
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  padding: 10px 14px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-left: 3px solid #e59a31;
+  border-radius: 8px;
+  box-shadow: var(--shadow-md);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
 .merge-folder-skipped-row {
   border-color: rgba(255, 171, 64, 0.35);
 }
