@@ -73,6 +73,8 @@
 
     // Received/Released box stamp settings
     let recvSettings = {
+        signatureEnabled: false, signatureSrc: '', signatureColor: '#111111',
+        signatureScale: 1, signatureOffsetX: 0, signatureOffsetY: 0,
         schoolName:     'CRONASIA FOUNDATION COLLEGE, INC.',
         officeName:     'Office of the College Registrar',
         stampType:      'RECEIVED',
@@ -129,7 +131,7 @@
         }[ch]));
     }
 
-    const DEFAULT_SEAL_SIGNATURE_SRC = `${typeof PDF_MANAGER_BASE !== 'undefined' ? PDF_MANAGER_BASE : (window.PDF_MANAGER_BASE || 'PDF-file-manager-new')}/assets/default-e-signature.png`;
+    const DEFAULT_SEAL_SIGNATURE_SRC = `${typeof PDF_MANAGER_BASE !== 'undefined' ? PDF_MANAGER_BASE : (window.PDF_MANAGER_BASE || 'PDF-file-manager-new')}/assets/default-e-signature.png?v=20261216-02`;
 
     const sealSignatureImageCache = new Map();
     const SEAL_SIGNATURE_COLORS = [
@@ -308,6 +310,8 @@
         };
 
         recvSettings = {
+            signatureEnabled: false, signatureSrc: '', signatureColor: '#111111',
+            signatureScale: 1, signatureOffsetX: 0, signatureOffsetY: 0,
             schoolName:     'CRONASIA FOUNDATION COLLEGE, INC.',
             officeName:     'Office of the College Registrar',
             stampType:      'RECEIVED',
@@ -349,6 +353,45 @@
     };
 
     // ─── Render UI ────────────────────────────────────────────────────────────
+    function signatureControls(prefix, settings) {
+        const id = prefix + 'Signature';
+        const slider = (key, label, value, min, max, step, unit = '') => `
+            <div class="signature-slider">
+              <label class="stamp-label" for="${id}${key}">${label}</label>
+              <input type="range" id="${id}${key}" min="${min}" max="${max}" step="${step}"
+                     value="${value}" oninput="onStampSignatureTransformChange()">
+              <output id="${id}${key}Val" for="${id}${key}">${value}${unit}</output>
+            </div>`;
+        return `<div class="stamp-section stamp-signature">
+            <div class="stamp-section-title"><i class="fa fa-pencil"></i> E-Signature</div>
+            <label class="stamp-check">
+              <input type="checkbox" id="${id}Enabled" ${settings.signatureEnabled ? 'checked' : ''}
+                     aria-controls="${id}Controls" onchange="onStampSignatureToggle(this.checked)">
+              Include e-signature
+            </label>
+            <div id="${id}Controls" style="display:${settings.signatureEnabled ? 'block' : 'none'}">
+              <div class="signature-actions">
+                <button type="button" class="btn btn-secondary" onclick="document.getElementById('${id}Upload').click()" title="Choose a transparent PNG">
+                  <i class="fa fa-upload" aria-hidden="true"></i> Upload PNG
+                </button>
+                <button type="button" class="btn btn-secondary" onclick="resetStampSignatureImage()" title="Use default e-signature">
+                  <i class="fa fa-refresh" aria-hidden="true"></i> Use default
+                </button>
+                <input id="${id}Upload" type="file" accept="image/png,.png" onchange="uploadStampSignatureImage(this)" hidden>
+              </div>
+              <div class="stamp-row signature-color">
+                <label class="stamp-label" for="${id}Color">Ink color</label>
+                <select class="stamp-input" id="${id}Color" onchange="onStampSignatureTransformChange()">
+                  ${SEAL_SIGNATURE_COLORS.map(c => `<option value="${c.value}" ${settings.signatureColor === c.value ? 'selected' : ''}>${c.label}</option>`).join('')}
+                </select>
+              </div>
+              ${slider('Scale', 'Size', Math.round((settings.signatureScale || 1) * 100), 30, 220, 5, '%')}
+              ${slider('OffsetX', 'Horizontal', settings.signatureOffsetX ?? 0, -80, 80, 1)}
+              ${slider('OffsetY', 'Vertical', settings.signatureOffsetY ?? (prefix === 'seal' ? 28 : 0), -80, 80, 1)}
+            </div>
+          </div>`;
+    }
+
     function renderStampUI() {
         const container = document.getElementById('stampContainer');
         if (!container) return;
@@ -650,50 +693,7 @@
                 </div>
               </div>
 
-              <div class="stamp-section">
-              <br>
-                <div class="stamp-section-title"><i class="fa fa-pencil"></i> E-Signature</div>
-                <label class="stamp-check">
-                  <input type="checkbox" id="sealSignatureEnabled" ${sealSettings.signatureEnabled ? 'checked' : ''} onchange="onSealSignatureToggle(this.checked)">
-                  Include e-signature
-                </label>
-                <div id="sealSignatureControls" style="display:${sealSettings.signatureEnabled ? 'block' : 'none'};margin-top:8px">
-                  <div class="stamp-row">
-                    <label class="stamp-label">Image</label>
-                    <button type="button" class="stamp-btn" onclick="document.getElementById('sealSignatureUpload')?.click()" style="flex:1">
-                      <i class="fa fa-upload"></i> Upload e-signature
-                    </button>
-                    <button type="button" class="stamp-btn" onclick="resetSealSignatureImage()" title="Use default e-signature">
-                      <i class="fa fa-refresh"></i>
-                    </button>
-                    <input id="sealSignatureUpload" type="file" accept="image/png,.png" onchange="uploadSealSignatureImage(this)" style="display:none">
-                  </div>
-                  <div class="stamp-row">
-                    <label class="stamp-label">Color</label>
-                    <select class="stamp-input" id="sealSignatureColor" onchange="onSealSignatureTransformChange()" style="flex:1">
-                      ${SEAL_SIGNATURE_COLORS.map(c => `<option value="${c.value}" ${(sealSettings.signatureColor || '#111111') === c.value ? 'selected' : ''}>${c.label}</option>`).join('')}
-                    </select>
-                  </div>
-                  <div class="stamp-row">
-                    <label class="stamp-label">Size</label>
-                    <input type="range" id="sealSignatureScale" min="30" max="220" step="5"
-                           value="${Math.round((sealSettings.signatureScale || 1) * 100)}" oninput="onSealSignatureTransformChange()" style="flex:1">
-                    <span id="sealSignatureScaleVal" style="width:36px;text-align:right">${Math.round((sealSettings.signatureScale || 1) * 100)}%</span>
-                  </div>
-                  <div class="stamp-row">
-                    <label class="stamp-label">Horizontal</label>
-                    <input type="range" id="sealSignatureOffsetX" min="-80" max="80" step="1"
-                           value="${sealSettings.signatureOffsetX ?? 0}" oninput="onSealSignatureTransformChange()" style="flex:1">
-                    <span id="sealSignatureOffsetXVal" style="width:42px;text-align:right">${sealSettings.signatureOffsetX ?? 0}</span>
-                  </div>
-                  <div class="stamp-row">
-                    <label class="stamp-label">Vertical</label>
-                    <input type="range" id="sealSignatureOffsetY" min="-80" max="80" step="1"
-                           value="${sealSettings.signatureOffsetY ?? 28}" oninput="onSealSignatureTransformChange()" style="flex:1">
-                    <span id="sealSignatureOffsetYVal" style="width:42px;text-align:right">${sealSettings.signatureOffsetY ?? 28}</span>
-                  </div>
-                </div>
-              </div>
+              ${signatureControls('seal', sealSettings)}
 
               <div class="stamp-section">
               <br>
@@ -795,6 +795,8 @@
                 <div class="stamp-section-title"><i class="fa fa-id-badge"></i> Personnel Designation</div>
                 <input class="stamp-input" id="recvPersonnelDesig" type="text" value="${recvSettings.personnelDesig}" oninput="onRecvSettingChange()">
               </div>
+
+              ${signatureControls('recv', recvSettings)}
 
               <div class="stamp-section">
               <br>
@@ -2383,12 +2385,7 @@
                 schoolName:   g('sealSchoolName')?.value    ?? sealSettings.schoolName,
                 schoolAbbrev: g('sealSchoolAbbrev')?.value  ?? sealSettings.schoolAbbrev,
                 showDate:     g('sealShowDate')?.checked    ?? sealSettings.showDate,
-                signatureEnabled: g('sealSignatureEnabled')?.checked ?? sealSettings.signatureEnabled,
-                signatureSrc:     sealSettings.signatureSrc,
-                signatureColor:   g('sealSignatureColor')?.value ?? sealSettings.signatureColor,
-                signatureScale:   (parseInt(g('sealSignatureScale')?.value) || Math.round((sealSettings.signatureScale || 1) * 100)) / 100,
-                signatureOffsetX: parseInt(g('sealSignatureOffsetX')?.value) || 0,
-                signatureOffsetY: parseInt(g('sealSignatureOffsetY')?.value) || 0,
+                ...readSignatureControls('seal', sealSettings, pageNum),
                 color:        g('sealColor')?.value         ?? sealSettings.color,
                 opacity:      parseFloat(g('sealOpacity')?.value)   || sealSettings.opacity,
                 scale:        parseFloat(g('sealScale')?.value)     || sealSettings.scale,
@@ -2399,6 +2396,7 @@
             };
         } else if (stampMode === 'received') {
             snapshot = {
+                ...readSignatureControls('recv', recvSettings, pageNum),
                 schoolName:     g('recvSchoolName')?.value     ?? recvSettings.schoolName,
                 officeName:     g('recvOfficeName')?.value     ?? recvSettings.officeName,
                 stampType:      g('recvStampType')?.value      ?? recvSettings.stampType,
@@ -2480,21 +2478,14 @@
             if (g('sealScale'))    { g('sealScale').value       = s.scale       ?? sealSettings.scale;
                                      const sn = g('sealScaleNum');
                                      if (sn) sn.value = Math.round((s.scale ?? sealSettings.scale) * 100); }
-            if (g('sealSignatureEnabled')) g('sealSignatureEnabled').checked = !!(s.signatureEnabled ?? sealSettings.signatureEnabled);
-            if (g('sealSignatureControls')) g('sealSignatureControls').style.display = (s.signatureEnabled ?? sealSettings.signatureEnabled) ? 'block' : 'none';
-            if (g('sealSignatureColor')) g('sealSignatureColor').value = s.signatureColor ?? sealSettings.signatureColor ?? '#111111';
-            if (g('sealSignatureScale')) { g('sealSignatureScale').value = Math.round((s.signatureScale ?? sealSettings.signatureScale ?? 1) * 100);
-                                           const sv = g('sealSignatureScaleVal'); if (sv) sv.textContent = g('sealSignatureScale').value + '%'; }
-            if (g('sealSignatureOffsetX')) { g('sealSignatureOffsetX').value = s.signatureOffsetX ?? sealSettings.signatureOffsetX ?? 0;
-                                             const xv = g('sealSignatureOffsetXVal'); if (xv) xv.textContent = g('sealSignatureOffsetX').value; }
-            if (g('sealSignatureOffsetY')) { g('sealSignatureOffsetY').value = s.signatureOffsetY ?? sealSettings.signatureOffsetY ?? 28;
-                                             const yv = g('sealSignatureOffsetYVal'); if (yv) yv.textContent = g('sealSignatureOffsetY').value; }
+            loadSignatureControls('seal', s, sealSettings);
             if (g('sealPosX'))     { g('sealPosX').value        = s.positionX   ?? sealSettings.positionX;
                                      const xv = g('sealPosXVal'); if (xv) xv.textContent = (s.positionX ?? sealSettings.positionX) + '%'; }
             if (g('sealPosY'))     { g('sealPosY').value        = s.positionY   ?? sealSettings.positionY;
                                      const yv = g('sealPosYVal'); if (yv) yv.textContent = (s.positionY ?? sealSettings.positionY) + '%'; }
         } else if (stampMode === 'received') {
             const s = ovr || recvSettings;
+            loadSignatureControls('recv', s, recvSettings);
             if (g('recvSchoolName'))     g('recvSchoolName').value     = s.schoolName     ?? recvSettings.schoolName;
             if (g('recvOfficeName'))     g('recvOfficeName').value     = s.officeName     ?? recvSettings.officeName;
             if (g('recvStampType'))      g('recvStampType').value      = s.stampType      ?? recvSettings.stampType;
@@ -4689,6 +4680,7 @@
 
         // ── Personnel Name (bold, underlined) ─────────────────────────────────
         // const nameFs = 13 * sc;
+        drawStampSignature(ctx, s, cx, curY - 12 * sc, 120 * sc, 60 * sc);
         const nameFs = 19 * sc;
         ctx.font = `700 ${nameFs}px Arial`;
         ctx.fillText(s.personnelName, cx, curY);
@@ -4760,8 +4752,8 @@
         const img = new Image();
         img.onload = function () {
             scheduleStampOverlayRedraw();
-            const stampOnlyCanvas = document.getElementById('stampOnlyCanvas');
-            if (stampOnlyCanvas) renderStampOnlyPreview();
+            if (stampOnlyMode) renderStampOnlyPreview();
+            if (document.getElementById('printStampOnlyModal')) renderPsoPreview();
         };
         img.onerror = function () {
             sealSignatureImageCache.delete(imageSrc);
@@ -4771,62 +4763,82 @@
         return img;
     }
 
-    window.onSealSignatureToggle = function (checked) {
-        const box = document.getElementById('sealSignatureControls');
-        if (box) box.style.display = checked ? 'block' : 'none';
-        if (!sealSettings.signatureSrc) sealSettings.signatureSrc = '';
-        if (!isOnCustomPage()) sealSettings.signatureEnabled = checked;
+    function readSignatureControls(prefix, settings, pageNum) {
+        const field = suffix => document.getElementById(prefix + 'Signature' + suffix);
+        return {
+            signatureEnabled: field('Enabled').checked,
+            signatureSrc: pageOverrides[pageNum]?.signatureSrc ?? settings.signatureSrc,
+            signatureColor: field('Color').value,
+            signatureScale: Number(field('Scale').value) / 100,
+            signatureOffsetX: Number(field('OffsetX').value),
+            signatureOffsetY: Number(field('OffsetY').value)
+        };
+    }
+
+    function loadSignatureControls(prefix, state, defaults) {
+        const field = suffix => document.getElementById(prefix + 'Signature' + suffix);
+        if (!field('Enabled')) return;
+        const s = {...defaults, ...state};
+        field('Enabled').checked = !!s.signatureEnabled;
+        field('Controls').style.display = s.signatureEnabled ? 'block' : 'none';
+        field('Color').value = s.signatureColor;
+        for (const key of ['Scale', 'OffsetX', 'OffsetY']) {
+            const value = key === 'Scale' ? Math.round(s.signatureScale * 100) : s['signature' + key];
+            field(key).value = value;
+            field(key + 'Val').textContent = value + (key === 'Scale' ? '%' : '');
+        }
+    }
+
+    function signatureTarget() {
+        const received = stampMode === 'received';
+        const defaults = received ? recvSettings : sealSettings;
+        const settings = !stampOnlyMode && isOnCustomPage() ? pageOverrides[stampPreviewPage] : defaults;
+        return {prefix: received ? 'recv' : 'seal', defaults, settings};
+    }
+
+    window.onStampSignatureToggle = function (checked) {
+        const {prefix, settings} = signatureTarget();
+        settings.signatureEnabled = checked;
+        document.getElementById(prefix + 'SignatureControls').style.display = checked ? 'block' : 'none';
         refreshOverlay();
         showToast(checked ? 'E-signature included' : 'E-signature hidden');
     };
 
-    window.onSealSignatureTransformChange = function () {
-        const color = document.getElementById('sealSignatureColor')?.value || '#111111';
-        const scale = parseInt(document.getElementById('sealSignatureScale')?.value) || 100;
-        const x = parseInt(document.getElementById('sealSignatureOffsetX')?.value) || 0;
-        const y = parseInt(document.getElementById('sealSignatureOffsetY')?.value) || 0;
-        const sv = document.getElementById('sealSignatureScaleVal');
-        const xv = document.getElementById('sealSignatureOffsetXVal');
-        const yv = document.getElementById('sealSignatureOffsetYVal');
-        if (sv) sv.textContent = scale + '%';
-        if (xv) xv.textContent = x;
-        if (yv) yv.textContent = y;
-        if (!isOnCustomPage()) {
-            sealSettings.signatureColor = color;
-            sealSettings.signatureScale = scale / 100;
-            sealSettings.signatureOffsetX = x;
-            sealSettings.signatureOffsetY = y;
-        }
+    window.onStampSignatureTransformChange = function () {
+        const {prefix, settings, defaults} = signatureTarget();
+        Object.assign(settings, readSignatureControls(prefix, defaults, settings === defaults ? null : stampPreviewPage));
+        loadSignatureControls(prefix, settings, defaults);
         refreshOverlay();
     };
 
-    window.uploadSealSignatureImage = function (input) {
-        const file = input?.files?.[0];
+    window.uploadStampSignatureImage = async function (input) {
+        const file = input.files?.[0];
         if (!file) return;
-        const isPng = file.type === 'image/png' || /\.png$/i.test(file.name || '');
-        if (!isPng) {
+        input.value = '';
+        if (file.type !== 'image/png' && !/\.png$/i.test(file.name)) {
             showNotification('Please upload a PNG file for the e-signature.', 'warning');
-            input.value = '';
             return;
         }
-        const reader = new FileReader();
-        reader.onload = function () {
-            sealSettings.signatureSrc = String(reader.result || '');
-            sealSignatureImageCache.delete(sealSettings.signatureSrc);
-            const chk = document.getElementById('sealSignatureEnabled');
-            if (chk) chk.checked = true;
-            window.onSealSignatureToggle(true);
+        const {settings} = signatureTarget();
+        try {
+            const src = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+            await getSealSignatureImage(src).decode();
+            if (!input.isConnected || settings !== signatureTarget().settings) return;
+            settings.signatureSrc = src;
+            window.onStampSignatureToggle(true);
             showToast('E-signature uploaded');
-        };
-        reader.onerror = function () {
+        } catch {
             showNotification('Could not read the e-signature image.', 'error');
-        };
-        reader.readAsDataURL(file);
-        input.value = '';
+        }
     };
 
-    window.resetSealSignatureImage = function () {
-        sealSettings.signatureSrc = '';
+    window.resetStampSignatureImage = function () {
+        signatureTarget().settings.signatureSrc = '';
         refreshOverlay();
         showToast('Default e-signature restored');
     };
@@ -4969,7 +4981,7 @@
         // ↓ To change font size of "NAME OF SCHOOL", adjust lblFontSz multiplier above
         ctx.font = `bold ${lblFontSz}px Arial`;
         ctx.fillText('NAME OF SCHOOL', cx, line2Y + lblFontSz * 0.9);
-        drawSealSignature(ctx, s, cx, cy, r, line2Y);
+        drawStampSignature(ctx, s, cx, line2Y + r * 0.10, r, Infinity);
 
         // ── Drag dot ──────────────────────────────────────────────────────────
         ctx.restore();
@@ -4978,7 +4990,7 @@
         ctx.restore();
     }
 
-    function drawSealSignature(ctx, s, cx, cy, r, line2Y) {
+    function drawStampSignature(ctx, s, cx, anchorY, r, maxHeight) {
         if (!s.signatureEnabled) return;
         const img = getSealSignatureImage(getSealSignatureSrc(s));
         if (!img.complete || !img.naturalWidth || !img.naturalHeight) return;
@@ -4986,10 +4998,10 @@
         const scale = Number.isFinite(s.signatureScale) ? s.signatureScale : 1;
         const offsetX = Number.isFinite(s.signatureOffsetX) ? s.signatureOffsetX : 0;
         const offsetY = Number.isFinite(s.signatureOffsetY) ? s.signatureOffsetY : 28;
-        const boxW = r * 1.05 * scale;
+        const boxW = Math.min(r * 1.05, maxHeight * img.naturalWidth / img.naturalHeight) * scale;
         const boxH = boxW * (img.naturalHeight / img.naturalWidth);
         const x = cx + (offsetX / 100) * r - boxW / 2;
-        const y = line2Y + r * 0.10 + (offsetY / 100) * r - boxH / 2;
+        const y = anchorY + (offsetY / 100) * r - boxH / 2;
         const tint = s.signatureColor || '#111111';
         const buffer = document.createElement('canvas');
         buffer.width = Math.max(1, Math.ceil(boxW));
